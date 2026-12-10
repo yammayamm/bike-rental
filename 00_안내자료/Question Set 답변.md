@@ -15,8 +15,27 @@ Use case는 "시스템이 무엇을 하는가"가 아니라 "액터가 시스템
 **Q. Use case의 precondition이란? (Useful case?)**
 Use case 시작 전에 반드시 참이어야 하는 조건이다(예: "대여: 사용자가 로그인했고 결제수단이 등록되어 있다"). 시스템은 이를 검사하지 않고 *보장된 것으로 가정*하며, 흐름의 시작점을 명확히 하고 중복 검증을 줄여 준다. 반대로 postcondition은 성공 종료 후 보장되는 상태(예: "대여 기록이 생성되고 자전거 상태가 '대여 중'이다")다.
 
+```mermaid
+flowchart LR
+  P["Precondition<br/>(시작 전 이미 참)<br/>로그인됨, 결제수단 등록됨"] --> M["주 시나리오<br/>QR 스캔 → 조건 확인 → 잠금 해제"] --> Q["Postcondition<br/>(성공 후 보장)<br/>대여 기록 생성, 자전거 '대여 중'"]
+```
+
 **Q. "Use case diagram을 functional decomposition에 쓰지 말라"는 의미는?**
 Use case를 기능을 잘게 쪼개는 계층(WBS) 도구로 쓰면 "로그인 → 아이디 입력 → 비밀번호 검사"처럼 액터에게 가치 없는 작은 단위가 되고, include/extend 남용으로 다이어그램이 설계 구조처럼 변질된다. Use case는 액터 목표 단위의 외부 관점 요구 모델이지, 내부 모듈/기능 분해(설계)가 아니다.
+
+```mermaid
+flowchart LR
+  subgraph good["O 액터 목표 단위 (올바름)"]
+    U1((이용자)) --> A1([자전거 대여])
+    U1 --> A2([자전거 반납])
+  end
+  subgraph bad["X 기능 분해 (잘못됨)"]
+    U2((이용자)) --> B1([로그인])
+    B1 --> B2([아이디 입력])
+    B1 --> B3([비밀번호 검사])
+  end
+```
+> 오른쪽은 이용자가 "아이디 입력"을 목표로 앱을 켜지 않는다는 점에서 use case가 아니다.
 
 ---
 
@@ -29,6 +48,15 @@ Use case를 기능을 잘게 쪼개는 계층(WBS) 도구로 쓰면 "로그인 �
 4. **Environment** – 자극이 발생하는 상황(정상, 과부하 등)
 5. **Response** – 시스템의 반응
 6. **Response measure** – 반응을 검증할 측정 기준
+
+```mermaid
+flowchart LR
+  S["① Source<br/>누가"] -->|"② Stimulus<br/>무엇을 일으키면"| A
+  subgraph E["④ Environment: 어떤 상황에서"]
+    A["③ Artifact<br/>시스템의 어느 부분이"]
+  end
+  A -->|"⑤ Response<br/>어떻게 반응하고"| R["⑥ Response measure<br/>얼마나 잘 (측정값)"]
+```
 
 **Q. Performance QAS 예시**
 - Source: 사용자 1,000명(모바일 앱)
@@ -60,12 +88,34 @@ Use case를 기능을 잘게 쪼개는 계층(WBS) 도구로 쓰면 "로그인 �
 - 여러 뷰에서 반영 위치를 문서화
 - 프로토타입·분석·시뮬레이션으로 검증, ATAM 같은 아키텍처 평가 수행
 
+우리 보고서 기준 추적 예시 (Driver → Tactic → View):
+```mermaid
+flowchart LR
+  D1["QA-01<br/>서버 장애 시 대여·반납 유지"] --> T1["N+1 Redundant Spare<br/>Ping/Echo<br/>거래 상태 DB 외부화"] --> V1["Deployment View<br/>처리 서버 4대 + 로드밸런서"]
+  D2["QA-04<br/>장비 고장 신속 탐지"] --> T2["Heartbeat<br/>Exception 통보"] --> V2["Structure View<br/>대여소 Gateway 감시"]
+  D3["QA-05<br/>피크 시 신속 대여"] --> T3["Caching<br/>(저장 시 갱신)"] --> V3["Deployment View<br/>현황 캐시 서버 2대"]
+```
+
 **Q. Kruchten's 4+1 views**
 - **Logical view**: 기능 요구를 만족하는 클래스/패키지 구조 (최종 사용자 관점)
 - **Process view**: 동시성, 스레드/프로세스, 성능·가용성 (통합 관점)
 - **Development view**: 소스 모듈, 레이어, 패키지 구성 (개발자 관점)
 - **Physical view**: 하드웨어 노드에의 소프트웨어 배치 (시스템 엔지니어 관점)
 - **+1 Scenarios (use case view)**: 위 4개 뷰를 묶고 검증하는 핵심 시나리오
+
+```mermaid
+flowchart TB
+  L["Logical view<br/>무엇을 하나 (기능)<br/>최종 사용자"]
+  D["Development view<br/>코드를 어떻게 나누나<br/>개발자"]
+  P["Process view<br/>실행 중 어떻게 동작하나<br/>통합 담당"]
+  Ph["Physical view<br/>어느 서버에 올리나<br/>시스템 엔지니어"]
+  S(("+1<br/>Scenarios"))
+  S --- L
+  S --- D
+  S --- P
+  S --- Ph
+```
+> 가운데 시나리오(예: "자전거 대여")를 네 뷰에 하나씩 따라가 보며 뷰들이 서로 맞는지 검증한다.
 
 ---
 
@@ -74,6 +124,15 @@ Use case를 기능을 잘게 쪼개는 계층(WBS) 도구로 쓰면 "로그인 �
 - **Module views**: 구현 단위(모듈, 클래스, 레이어) 간 정적 구조. 스타일: decomposition, uses, layered, generalization. 유지보수성·수정용이성 분석에 쓰임.
 - **Component & Connector (C&C) views**: 실행 시점의 컴포넌트(프로세스, 서비스, DB)와 커넥터(RPC, 큐, 프로토콜). 스타일: client-server, pipe-and-filter, publish-subscribe, SOA. 성능·가용성 분석.
 - **Allocation views**: 소프트웨어 요소를 비소프트웨어 환경(하드웨어, 개발조직, 파일 구조)에 매핑. 스타일: deployment, implementation, work assignment.
+
+```mermaid
+flowchart LR
+  M["Module view<br/>코드가 어떻게 나뉘나? (정적)<br/>예: 패키지, 레이어"]
+  C["C&C view<br/>실행 중 누가 누구와 통신하나? (동적)<br/>예: 서버, DB, REST, 큐"]
+  Al["Allocation view<br/>어디에 놓이나 / 누가 만드나?<br/>예: 서버 배치, 팀 배정"]
+  M -->|"실행되면"| C -->|"배치하면"| Al
+```
+> 우리 보고서의 Structure View(컴포넌트 + «REST» 인터페이스)는 C&C 성격, Deployment View는 Allocation(deployment) 성격이다.
 
 ---
 
@@ -92,6 +151,15 @@ Use case를 기능을 잘게 쪼개는 계층(WBS) 도구로 쓰면 "로그인 �
 핵심은 **UI(View)와 도메인 데이터/로직(Model)을 분리**하고 Controller가 입력을 받아 둘을 중재하는 것이다. 같은 모델에 여러 View를 붙이고, 모델 변경은 Observer로 View에 알린다.
 레이어 배정 예: Presentation 레이어 = View + Controller, Business(Domain) 레이어 = Model(도메인 로직), Data 레이어 = 영속화/Repository. (웹에서는 Controller가 Presentation, Model은 Service+Domain으로 보기도 한다.)
 
+```mermaid
+flowchart LR
+  User((사용자)) -->|"① 입력"| C[Controller]
+  C -->|"② 상태 변경 요청"| M[Model]
+  M -.->|"③ 변경 통지 (Observer)"| V[View]
+  V -->|"④ 데이터 조회"| M
+  V -->|"⑤ 화면 갱신"| User
+```
+
 ---
 
 ## 6. Tactics
@@ -102,6 +170,13 @@ Use case를 기능을 잘게 쪼개는 계층(WBS) 도구로 쓰면 "로그인 �
 **Q. Tactic과 pattern의 차이**
 - Pattern은 여러 설계 결정과 구조를 묶은 패키지(구조·책임·상호작용 포함, 여러 품질에 영향·트레이드오프 내재).
 - Tactic은 *단일 품질 속성*에 초점을 둔 개별 결정이며 pattern보다 작다. Pattern은 여러 tactic을 포함해 구현한다(예: Layered는 modifiability의 "semantic coherence", "intermediary" tactic 포함).
+
+```mermaid
+flowchart TB
+  P["Pattern: Layered<br/>(큰 구조 패키지)"] --> T1["Tactic: semantic coherence<br/>(관련 책임끼리 한 레이어)"]
+  P --> T2["Tactic: intermediary<br/>(레이어가 중간 다리 역할)"]
+  P --> T3["Tactic: restrict dependencies<br/>(아래 방향으로만 의존)"]
+```
 
 **Q. Performance tactics 예**
 - 요구 제어: 요청 우선순위, 처리 빈도 제한, 큐 크기 제한
@@ -118,6 +193,31 @@ Use case를 기능을 잘게 쪼개는 계층(WBS) 도구로 쓰면 "로그인 �
 - **Ping/Echo**: 모니터가 대상에 요청(ping)을 보내고 대상이 응답(echo)하는 *pull* 방식. 모니터가 탐지 시점을 주도.
 - **Heartbeat**: 대상이 주기적으로 "살아있음" 신호를 모니터에 보내는 *push* 방식. 신호가 끊기면 장애로 판단. 모니터가 요청하지 않으므로 모니터 부하가 적고 대상이 주기를 책임진다.
 
+우리 보고서에서는 QA-01이 Ping/Echo, QA-04가 Heartbeat를 쓴다.
+
+```mermaid
+sequenceDiagram
+  participant LB as 로드밸런서 (모니터)
+  participant S as 처리 서버
+  Note over LB,S: Ping/Echo (pull) — 모니터가 먼저 묻는다 [QA-01]
+  LB->>S: ping (2초마다)
+  S-->>LB: echo (살아 있음)
+  LB->>S: ping
+  LB->>S: ping
+  Note over LB: 2회 연속 응답 없음 → 장애 판정, 요청 전환
+```
+
+```mermaid
+sequenceDiagram
+  participant G as 대여소 Gateway (대상)
+  participant SV as 장비연계 서버 (모니터)
+  Note over G,SV: Heartbeat (push) — 대상이 먼저 알린다 [QA-04]
+  G->>SV: 살아 있음 (1분마다)
+  G->>SV: 살아 있음
+  Note over SV: 일정 시간 신호 없음 → 통신 장애 판정
+```
+> 차이: 누가 먼저 말을 거느냐. 전국 대여소처럼 대상이 많으면 서버가 일일이 묻는 Ping/Echo는 부하가 커서(초당 약 6,700건) Heartbeat가 유리하다.
+
 ---
 
 ## 7. Design Patterns
@@ -131,15 +231,72 @@ Use case를 기능을 잘게 쪼개는 계층(WBS) 도구로 쓰면 "로그인 �
 ### Strategy pattern
 - **정의**: 알고리즘 군을 캡슐화하여 인터페이스 뒤에 두고, 런타임에 교체 가능하게 하는 패턴. (예: 요금 계산 `PricingStrategy` – 시간제/정액제/할인)
 - **Strategy vs State**: 구조는 거의 같다. Strategy는 *클라이언트가 알고리즘을 선택*하며 전략 간에 서로 모른다. State는 *객체 내부 상태에 따라 행위가 자동 전환*되고 상태가 다음 상태를 알 수 있다(의도 차이).
+```mermaid
+classDiagram
+  class RentalFee {
+    -strategy: PricingStrategy
+    +setStrategy(s)
+    +calculate(minutes)
+  }
+  class PricingStrategy {
+    <<interface>>
+    +calculate(minutes)
+  }
+  RentalFee o--> PricingStrategy : 위임
+  PricingStrategy <|.. HourlyPricing : 시간제
+  PricingStrategy <|.. PassPricing : 정기권
+  PricingStrategy <|.. DiscountPricing : 할인
+```
+> Strategy: **바깥(클라이언트)이** 어떤 요금제를 쓸지 골라 끼운다.
+
+```mermaid
+stateDiagram-v2
+  [*] --> 대여가능
+  대여가능 --> 대여중 : 대여
+  대여중 --> 대여가능 : 반납(정상)
+  대여중 --> 정비중 : 반납(파손)
+  정비중 --> 대여가능 : 정비 완료
+```
+> State: 자전거 객체가 **스스로** 현재 상태 객체에 따라 다르게 동작하고, 상태 객체가 다음 상태로 바꾼다(예: '대여중' 상태에서 rent() 호출 → 거부).
+
 - **Strategy vs Bridge**: 구조는 유사하나 Bridge는 *추상화와 구현을 분리해 두 계층이 독립적으로 확장*되도록 설계 시점에 쓰고(구조 패턴), Strategy는 *행위(알고리즘) 교체*가 목적(행위 패턴).
 
 ### Template Method pattern
 - **정의**: 상위 클래스가 알고리즘의 골격(순서)을 정의하고, 일부 단계를 하위 클래스가 오버라이드하게 하는 패턴.
 - **Strategy와의 차이**: Template Method는 *상속*으로 알고리즘 일부를 바꾸고 컴파일 시점에 결정된다. Strategy는 *위임(composition)*으로 알고리즘 전체를 바꾸며 런타임 교체가 가능하다.
 
+```mermaid
+classDiagram
+  class PaymentProcess {
+    <<abstract>>
+    +pay() 골격: 검증→요청→기록
+    #validate()
+    #request()*
+    #record()
+  }
+  PaymentProcess <|-- CardPayment : request() 재정의
+  PaymentProcess <|-- EasyPayment : request() 재정의
+```
+> 순서(골격)는 부모가 고정하고, 바뀌는 한 단계만 자식이 채운다. 위 Strategy 그림(상속 대신 끼워 넣기)과 비교해 보면 차이가 보인다.
+
 ### Observer vs Mediator
 - **Observer**: 한 Subject의 상태 변화를 여러 Observer에 일대다로 통지(발행-구독). 통신은 *단방향*, Observer 등록·해제가 동적.
 - **Mediator**: 여러 객체 간의 복잡한 다대다 상호작용을 중재자 한 곳으로 모아 객체끼리 직접 참조하지 않게 함. 통신이 *양방향*이고 중재 로직이 중앙에 있음.
+
+```mermaid
+flowchart LR
+  subgraph OB["Observer: 1 → N, 단방향 통지"]
+    S1["Subject<br/>대여소 현황"] -->|notify| O1[이용자 앱 화면]
+    S1 -->|notify| O2[관리자 대시보드]
+    S1 -->|notify| O3[재배치 추천]
+  end
+  subgraph MD["Mediator: N ↔ 중재자 ↔ N, 양방향"]
+    A[잠금장치] <--> MED["Mediator<br/>대여 조정자"]
+    B[결제] <--> MED
+    C2[대여 기록] <--> MED
+  end
+```
+> Mediator가 없으면 잠금장치·결제·대여 기록이 서로를 직접 호출해 거미줄이 된다.
 
 ### Observer in MVC
 Model이 Subject, View가 Observer. Model 변경 시 등록된 View들에 통지해 View가 모델을 읽어 스스로 갱신한다. Model이 View를 몰라도 되므로 결합도가 낮고 다중 View가 가능하다.
@@ -152,6 +309,21 @@ Model이 Subject, View가 Observer. Model 변경 시 등록된 View들에 통지
 - **Builder vs Abstract Factory**:
   - Builder: 복잡한 *하나의 객체*를 단계별로 조립(생성 과정 분리, 같은 과정으로 다른 표현). 최종 객체를 마지막에 반환.
   - Abstract Factory: 서로 관련된 *제품군(family)*을 일관되게 생성하는 인터페이스. 호출 즉시 객체를 반환.
+
+```mermaid
+flowchart LR
+  subgraph BU["Builder: 객체 1개를 단계별 조립"]
+    b1["setBike()"] --> b2["setStation()"] --> b3["setPricing()"] --> b4["build() → Rental 1개"]
+  end
+  subgraph AF["Abstract Factory: 짝이 맞는 제품군을 한 번에"]
+    F["제조사A Factory"] --> L1["A사 잠금장치"]
+    F --> R1["A사 리더기"]
+    F2["제조사B Factory"] --> L2["B사 잠금장치"]
+    F2 --> R2["B사 리더기"]
+  end
+```
+> Abstract Factory를 쓰면 A사 잠금장치와 B사 리더기가 섞이는 일이 없다.
+
 - **Prototype의 장점**: 기존 객체를 복제해 생성하므로 생성 비용이 큰 객체를 빠르게 만들 수 있고, 구체 클래스에 의존하지 않으며, 런타임에 객체 구성을 동적으로 추가·제거할 수 있고, 서브클래스 증식을 막는다.
 
 ---
@@ -163,11 +335,48 @@ Model이 Subject, View가 Observer. Model 변경 시 등록된 View들에 통지
 - **Façade vs Adapter**: Adapter는 *기존 인터페이스를 다른 기대 인터페이스로 변환*(호환성 확보, 보통 단일 클래스 대상). Façade는 *새로운 단순화 인터페이스*를 정의하고 여러 클래스를 대상으로 한다.
 - **아키텍처 설계 적용 (예시)**: 대여 서비스 앞단에 `RentalFacade`를 두어 "대여" 요청 시 자전거 상태 확인 → 결제 → 잠금 해제 → 이력 기록 등 내부 서브시스템 호출을 하나의 API로 묶음. 클라이언트(앱/컨트롤러)는 내부 구조를 몰라도 되고, 레이어 간 의존이 줄어 modifiability가 향상됨. *(실제 프로젝트 보고서의 적용 내용에 맞춰 수정할 것)*
 
+```mermaid
+flowchart LR
+  subgraph FA["Façade: 여러 개를 하나로 단순화"]
+    App1[이용자 앱] --> RF["RentalFacade.rent()"]
+    RF --> s1[자전거 상태 확인]
+    RF --> s2[결제]
+    RF --> s3[잠금 해제]
+    RF --> s4[이력 기록]
+  end
+  subgraph AD["Adapter: 모양이 다른 1개를 맞춰 끼움"]
+    Sys["우리 시스템<br/>PaymentGateway 인터페이스"] --> PA[PGAdapter] --> PG["외부 결제 대행사 API<br/>(다른 형식)"]
+  end
+```
+> Mediator는 위 Observer vs Mediator 그림 참고: Façade는 한 방향(앱→서브시스템), Mediator는 동료끼리 양방향.
+
 ## Proxy / Decorator / Composite
 
 - **Proxy**: 실제 객체 접근을 대리 객체로 제어(지연 로딩, 접근 제어, 원격, 캐싱). 인터페이스 동일, 접근 *통제*가 목적.
 - **Decorator**: 객체에 동적으로 책임을 추가(래핑). 인터페이스 동일, 기능 *확장*이 목적이며 상속의 유연한 대안. 중첩 가능.
 - **Composite**: 부분-전체 계층을 트리로 표현해 개별 객체와 복합 객체를 동일하게 취급(예: 자전거 스테이션 그룹 → 스테이션 → 자전거).
+
+```mermaid
+flowchart LR
+  subgraph PX["Proxy: 들어가기 전에 통제"]
+    c1[클라이언트] --> px["PersonalInfoProxy<br/>권한 확인 후 통과"] --> r1[PersonalInfoService]
+  end
+  subgraph DC["Decorator: 기능을 겹겹이 덧붙임"]
+    c2[클라이언트] --> d1["LoggingDecorator<br/>+로그"] --> d2["RetryDecorator<br/>+재시도"] --> r2[PaymentClient]
+  end
+```
+> 둘 다 감싸는 모양은 같다. Proxy는 "들여보낼지 말지"(통제), Decorator는 "무엇을 더 해 줄지"(확장)가 목적.
+
+```mermaid
+flowchart TB
+  G["서울시 (Composite)"] --> G1["강남구 (Composite)"]
+  G --> G2["마포구 (Composite)"]
+  G1 --> S1["대여소 A (Composite)"]
+  S1 --> B1["자전거 (Leaf)"]
+  S1 --> B2["자전거 (Leaf)"]
+  G2 --> B3["..."]
+```
+> 어느 노드에 countBikes()를 호출해도 같은 방식으로 동작한다(서울시 전체든 대여소 하나든).
 
 ---
 
@@ -176,6 +385,19 @@ Model이 Subject, View가 Observer. Model 변경 시 등록된 View들에 통지
 - **OCP (Open-Closed)**: 확장에는 열려 있고 수정에는 닫혀 있어야 한다. 달성: 추상화(인터페이스/추상 클래스)에 의존하고 다형성으로 새 기능을 추가(Strategy, Template Method, Decorator, Factory 등).
 - **SRP (Single Responsibility)**: 클래스는 변경 이유가 하나뿐이어야 한다(책임 하나, 응집도 높음).
 - **DIP (Dependency Inversion)**: 상위 모듈이 하위 모듈에 의존하지 말고 *둘 다 추상화에 의존*. 구체 클래스 대신 인터페이스에 의존하고 DI로 주입.
+
+```mermaid
+flowchart TB
+  subgraph before["DIP 위반: 상위가 하위 구체 클래스에 직접 의존"]
+    R1["RentalService (상위)"] --> K1["KakaoPayClient (하위)"]
+  end
+  subgraph after["DIP 적용: 둘 다 추상화에 의존"]
+    R2["RentalService (상위)"] --> I["«interface»<br/>PaymentPort"]
+    K2["KakaoPayClient (하위)"] -. 구현 .-> I
+    N2["NaverPayClient (하위)"] -. 구현 .-> I
+  end
+```
+> 화살표 방향이 하위 → 인터페이스로 "뒤집혔다"(Inversion). 결제사를 바꿔도 RentalService는 수정하지 않는다(OCP와 연결).
 
 (참고: LSP – 하위 타입은 상위 타입을 대체 가능해야 함, ISP – 클라이언트가 쓰지 않는 메서드에 의존하지 않도록 인터페이스를 분리.)
 
@@ -241,8 +463,31 @@ Model이 Subject, View가 Observer. Model 변경 시 등록된 View들에 통지
 - **QAS**: 6요소(자극원, 자극, 산출물, 환경, 응답, 응답 측정)로 정형화된 품질 요구.
 - **우선순위 결정**: 각 시나리오를 *비즈니스 중요도(importance)* 와 *구현 난이도(difficulty)* 로 평가(High/Medium/Low)해 2×2 매트릭스에 배치. (High 중요도, High 난이도)인 시나리오가 아키텍처 driver로 최우선 대상이 된다.
 
+| | **난이도 Low** | **난이도 High** |
+|---|---|---|
+| **중요도 High** | 중요하지만 쉬움 → 일반 설계로 해결 | **최우선 driver** (예: QA-01·QA-02, 상/상) |
+| **중요도 Low** | 후순위 | 위험 대비 가치 재검토 |
+
+> 우리 보고서의 QA-03~05는 (상/중)으로 그다음 순위다.
+
 ## 17. Architecture Evaluation
 
 - **ATAM (Architecture Tradeoff Analysis Method)**: 아키텍처가 품질 속성 목표를 얼마나 잘 만족하는지, 품질 간 트레이드오프와 위험을 이해관계자와 함께 평가하는 방법. 비즈니스 드라이버·아키텍처 발표 → utility tree로 QAS 도출 → 시나리오 분석(아키텍처 접근법별 위험/비위험/민감점/트레이드오프 식별) → 결과 발표의 순서. 산출물: risks, non-risks, sensitivity points, tradeoff points.
+
+```mermaid
+flowchart LR
+  a[비즈니스 드라이버 발표] --> b[아키텍처 발표] --> c["Utility tree로<br/>QAS 도출·우선순위"] --> d["접근법별<br/>시나리오 분석"] --> e["결과: risks / non-risks /<br/>sensitivity / tradeoff points"]
+```
 - **Sensitivity point**: 특정 품질 속성의 응답에 *결정적 영향*을 주는 아키텍처 결정/요소의 속성(예: 캐시 크기가 응답시간에 민감).
 - **Tradeoff point**: *둘 이상의 품질 속성에 영향*을 주고 서로 상충하는 아키텍처 결정(sensitivity point 중 상충하는 것). 예: 암호화 강도를 높이면 보안은 좋아지나 성능이 저하됨.
+
+```mermaid
+flowchart LR
+  subgraph SPg["Sensitivity point: 한 품질에 크게 영향"]
+    SP["현황 캐시 재계산 주기<br/>(QA-05)"] -->|"짧을수록 정확"| Q1[현황 정확성]
+  end
+  subgraph TPg["Tradeoff point: 두 품질이 반대로 움직임"]
+    TP["암호화 강도"] -->|"↑ 좋아짐"| Sec[보안]
+    TP -->|"↓ 나빠짐"| Perf[성능]
+  end
+```
