@@ -1,0 +1,248 @@
+# Question Set 답변
+
+> 예시 시스템(OOO)은 프로젝트 주제인 **자전거 대여 시스템(Bike Rental)** 으로 가정했다.
+
+---
+
+## 1. Use Case
+
+**Q. Use case model이란?**
+시스템이 외부 액터(사용자·외부 시스템)에게 제공하는 기능을 *액터의 목표(goal)* 관점에서 기술한 모델이다. Use case diagram(액터-유스케이스 관계)과 각 use case의 텍스트 명세(사전/사후조건, 주 시나리오, 대안·예외 흐름)로 구성된다. 요구사항을 이해관계자와 소통하기 위한 도구다.
+
+**Q. 액터의 목표가 왜 중요한가?**
+Use case는 "시스템이 무엇을 하는가"가 아니라 "액터가 시스템으로 무엇을 달성하려 하는가"를 기준으로 도출된다. 목표가 있어야 use case의 범위와 완료 시점이 정해지고, 사용자에게 가치 있는 기능만 남으며, 우선순위 결정과 테스트 기준(목표 달성 여부)이 명확해진다.
+
+**Q. Use case의 precondition이란? (Useful case?)**
+Use case 시작 전에 반드시 참이어야 하는 조건이다(예: "대여: 사용자가 로그인했고 결제수단이 등록되어 있다"). 시스템은 이를 검사하지 않고 *보장된 것으로 가정*하며, 흐름의 시작점을 명확히 하고 중복 검증을 줄여 준다. 반대로 postcondition은 성공 종료 후 보장되는 상태(예: "대여 기록이 생성되고 자전거 상태가 '대여 중'이다")다.
+
+**Q. "Use case diagram을 functional decomposition에 쓰지 말라"는 의미는?**
+Use case를 기능을 잘게 쪼개는 계층(WBS) 도구로 쓰면 "로그인 → 아이디 입력 → 비밀번호 검사"처럼 액터에게 가치 없는 작은 단위가 되고, include/extend 남용으로 다이어그램이 설계 구조처럼 변질된다. Use case는 액터 목표 단위의 외부 관점 요구 모델이지, 내부 모듈/기능 분해(설계)가 아니다.
+
+---
+
+## 2. QA Scenario
+
+**Q. 품질 속성을 기술하는 6가지 요소는?**
+1. **Source of stimulus** – 자극을 일으키는 주체
+2. **Stimulus** – 시스템에 도달하는 사건
+3. **Artifact** – 자극을 받는 시스템/부분
+4. **Environment** – 자극이 발생하는 상황(정상, 과부하 등)
+5. **Response** – 시스템의 반응
+6. **Response measure** – 반응을 검증할 측정 기준
+
+**Q. Performance QAS 예시**
+- Source: 사용자 1,000명(모바일 앱)
+- Stimulus: 출근 시간대에 동시에 자전거 대여 요청
+- Artifact: 대여 서비스
+- Environment: 정상 운영, 피크 부하
+- Response: 요청을 처리하고 잠금 해제 명령 전송
+- Response measure: 95% 요청이 2초 이내 응답, 처리량 초당 100건 이상
+
+**Q. QAS와 constraint의 차이**
+- **QAS**: 달성 *정도*를 측정하는 품질 목표. 설계 결정 방식은 열려 있고, 여러 대안 중 tactic을 선택해 만족시킨다(트레이드오프 대상).
+- **Constraint**: 이미 정해진 설계 결정으로, 협상 불가능하며 선택지를 제거한다(예: "Java 사용", "AWS에 배포", "기존 결제 API 사용"). 측정 대상이 아니라 준수 여부만 따진다.
+
+---
+
+## 3. Architectural Driver & Architecture Design
+
+**Q. Architecture driver란?**
+아키텍처 설계 결정에 가장 큰 영향을 주는 요구사항 집합이다. 보통 ① 핵심 기능(significant use case), ② 품질 속성 시나리오(QAS), ③ 제약조건(constraints), ④ 비즈니스 목표/아키텍처 관심사로 이루어진다.
+
+**Q. 자전거 대여 시스템의 driver 예시**
+- 기능: 대여/반납, 실시간 자전거 위치 조회, 결제
+- QAS: 피크 시 대여 요청 2초 이내 응답(성능), 서버 장애 시 30초 내 복구(가용성), 새 결제수단 추가 시 1인일 이내 변경(수정용이성)
+- 제약: 기존 PG사 API 사용, 모바일 앱(iOS/Android) 지원
+- 비즈니스 목표: 빠른 출시, 도시 단위 확장
+
+**Q. Driver가 설계에 반영됐음을 어떻게 보장하나?**
+- Driver 우선순위화 후 각 driver를 만족시키는 pattern/tactic을 선택하고 근거를 기록(추적성 매트릭스 driver ↔ 설계 결정 ↔ 뷰/요소)
+- 여러 뷰에서 반영 위치를 문서화
+- 프로토타입·분석·시뮬레이션으로 검증, ATAM 같은 아키텍처 평가 수행
+
+**Q. Kruchten's 4+1 views**
+- **Logical view**: 기능 요구를 만족하는 클래스/패키지 구조 (최종 사용자 관점)
+- **Process view**: 동시성, 스레드/프로세스, 성능·가용성 (통합 관점)
+- **Development view**: 소스 모듈, 레이어, 패키지 구성 (개발자 관점)
+- **Physical view**: 하드웨어 노드에의 소프트웨어 배치 (시스템 엔지니어 관점)
+- **+1 Scenarios (use case view)**: 위 4개 뷰를 묶고 검증하는 핵심 시나리오
+
+---
+
+## 4. CMU View Types (Views and Beyond)
+
+- **Module views**: 구현 단위(모듈, 클래스, 레이어) 간 정적 구조. 스타일: decomposition, uses, layered, generalization. 유지보수성·수정용이성 분석에 쓰임.
+- **Component & Connector (C&C) views**: 실행 시점의 컴포넌트(프로세스, 서비스, DB)와 커넥터(RPC, 큐, 프로토콜). 스타일: client-server, pipe-and-filter, publish-subscribe, SOA. 성능·가용성 분석.
+- **Allocation views**: 소프트웨어 요소를 비소프트웨어 환경(하드웨어, 개발조직, 파일 구조)에 매핑. 스타일: deployment, implementation, work assignment.
+
+---
+
+## 5. Architectural Patterns
+
+**Q. Architectural pattern이란?**
+반복되는 아키텍처 문제에 대해 검증된 해결 구조를 요소·관계·제약으로 기술한 것이다. 시스템 전체(또는 큰 부분)의 구조를 결정한다.
+
+**Q. 예시와 장점**
+- **Layered**: 계층 간 의존을 단방향으로 제한 → 관심사 분리, 수정 용이, 계층별 교체/재사용.
+- **Client-Server**: 서비스와 소비자 분리 → 서버 자원 공유, 독립 확장.
+- **Microservices**: 독립 배포 서비스 → 확장성, 장애 격리, 팀 자율성.
+- **Publish-Subscribe / Event-driven**: 느슨한 결합, 확장 용이.
+
+**Q. MVC의 핵심과 레이어 배정**
+핵심은 **UI(View)와 도메인 데이터/로직(Model)을 분리**하고 Controller가 입력을 받아 둘을 중재하는 것이다. 같은 모델에 여러 View를 붙이고, 모델 변경은 Observer로 View에 알린다.
+레이어 배정 예: Presentation 레이어 = View + Controller, Business(Domain) 레이어 = Model(도메인 로직), Data 레이어 = 영속화/Repository. (웹에서는 Controller가 Presentation, Model은 Service+Domain으로 보기도 한다.)
+
+---
+
+## 6. Tactics
+
+**Q. Tactic이란?**
+특정 품질 속성의 응답을 제어하기 위한 설계 결정(기법)이다. 품질 속성 자극에 대한 응답을 개선하는 가장 작은 단위의 아키텍처 선택이다.
+
+**Q. Tactic과 pattern의 차이**
+- Pattern은 여러 설계 결정과 구조를 묶은 패키지(구조·책임·상호작용 포함, 여러 품질에 영향·트레이드오프 내재).
+- Tactic은 *단일 품질 속성*에 초점을 둔 개별 결정이며 pattern보다 작다. Pattern은 여러 tactic을 포함해 구현한다(예: Layered는 modifiability의 "semantic coherence", "intermediary" tactic 포함).
+
+**Q. Performance tactics 예**
+- 요구 제어: 요청 우선순위, 처리 빈도 제한, 큐 크기 제한
+- 자원 관리: 동시성 도입, 캐싱, 복제, 자원 증설
+- 자원 중재: 스케줄링 정책, 로드밸런싱
+- 예: 대여 가능 자전거 목록 캐싱, 읽기 전용 복제 DB
+
+**Q. Availability tactics 예**
+- 장애 탐지: ping/echo, heartbeat, exception, 모니터
+- 장애 복구: active/passive redundancy, rollback, retry, 재시작
+- 장애 예방: 트랜잭션, 프로세스 모니터링, 예측
+
+**Q. Ping/echo와 heartbeat의 차이**
+- **Ping/Echo**: 모니터가 대상에 요청(ping)을 보내고 대상이 응답(echo)하는 *pull* 방식. 모니터가 탐지 시점을 주도.
+- **Heartbeat**: 대상이 주기적으로 "살아있음" 신호를 모니터에 보내는 *push* 방식. 신호가 끊기면 장애로 판단. 모니터가 요청하지 않으므로 모니터 부하가 적고 대상이 주기를 책임진다.
+
+---
+
+## 7. Design Patterns
+
+**Q. Design pattern이란?**
+객체지향 설계에서 반복되는 문제의 일반화된 해결책(클래스·객체 간 협력 구조). 구현 수준의 재사용 가능한 설계 템플릿이다.
+
+**Q. GoF 패턴의 용도 / 얻을 수 있는 품질**
+유연성(flexibility), **수정용이성·확장성(modifiability, extensibility)**, 재사용성, 유지보수성, 낮은 결합도와 높은 응집도. 주로 변경에 대한 대비(OCP)를 위한 것이다.
+
+### Strategy pattern
+- **정의**: 알고리즘 군을 캡슐화하여 인터페이스 뒤에 두고, 런타임에 교체 가능하게 하는 패턴. (예: 요금 계산 `PricingStrategy` – 시간제/정액제/할인)
+- **Strategy vs State**: 구조는 거의 같다. Strategy는 *클라이언트가 알고리즘을 선택*하며 전략 간에 서로 모른다. State는 *객체 내부 상태에 따라 행위가 자동 전환*되고 상태가 다음 상태를 알 수 있다(의도 차이).
+- **Strategy vs Bridge**: 구조는 유사하나 Bridge는 *추상화와 구현을 분리해 두 계층이 독립적으로 확장*되도록 설계 시점에 쓰고(구조 패턴), Strategy는 *행위(알고리즘) 교체*가 목적(행위 패턴).
+
+### Template Method pattern
+- **정의**: 상위 클래스가 알고리즘의 골격(순서)을 정의하고, 일부 단계를 하위 클래스가 오버라이드하게 하는 패턴.
+- **Strategy와의 차이**: Template Method는 *상속*으로 알고리즘 일부를 바꾸고 컴파일 시점에 결정된다. Strategy는 *위임(composition)*으로 알고리즘 전체를 바꾸며 런타임 교체가 가능하다.
+
+### Observer vs Mediator
+- **Observer**: 한 Subject의 상태 변화를 여러 Observer에 일대다로 통지(발행-구독). 통신은 *단방향*, Observer 등록·해제가 동적.
+- **Mediator**: 여러 객체 간의 복잡한 다대다 상호작용을 중재자 한 곳으로 모아 객체끼리 직접 참조하지 않게 함. 통신이 *양방향*이고 중재 로직이 중앙에 있음.
+
+### Observer in MVC
+Model이 Subject, View가 Observer. Model 변경 시 등록된 View들에 통지해 View가 모델을 읽어 스스로 갱신한다. Model이 View를 몰라도 되므로 결합도가 낮고 다중 View가 가능하다.
+
+---
+
+## 8. Creational Patterns
+
+- **Factory Method**: 객체 생성을 위한 인터페이스를 정의하고, *어떤 클래스를 인스턴스화할지는 서브클래스가 결정*. 클라이언트가 구체 클래스에 의존하지 않음. (예: `PaymentFactory`가 카드/간편결제 객체 생성)
+- **Builder vs Abstract Factory**:
+  - Builder: 복잡한 *하나의 객체*를 단계별로 조립(생성 과정 분리, 같은 과정으로 다른 표현). 최종 객체를 마지막에 반환.
+  - Abstract Factory: 서로 관련된 *제품군(family)*을 일관되게 생성하는 인터페이스. 호출 즉시 객체를 반환.
+- **Prototype의 장점**: 기존 객체를 복제해 생성하므로 생성 비용이 큰 객체를 빠르게 만들 수 있고, 구체 클래스에 의존하지 않으며, 런타임에 객체 구성을 동적으로 추가·제거할 수 있고, 서브클래스 증식을 막는다.
+
+---
+
+## 9. Façade Pattern
+
+- **정의**: 복잡한 서브시스템에 대해 *단순한 통합 인터페이스*를 제공해 클라이언트와 서브시스템 간 결합도를 낮추는 구조 패턴.
+- **Façade vs Mediator**: Façade는 서브시스템을 *단방향*으로 감싸 단순화(서브시스템은 Façade를 모름). Mediator는 동료 객체들이 *서로 통신하도록 중재*하며 동료는 Mediator를 알고 양방향으로 통신한다.
+- **Façade vs Adapter**: Adapter는 *기존 인터페이스를 다른 기대 인터페이스로 변환*(호환성 확보, 보통 단일 클래스 대상). Façade는 *새로운 단순화 인터페이스*를 정의하고 여러 클래스를 대상으로 한다.
+- **아키텍처 설계 적용 (예시)**: 대여 서비스 앞단에 `RentalFacade`를 두어 "대여" 요청 시 자전거 상태 확인 → 결제 → 잠금 해제 → 이력 기록 등 내부 서브시스템 호출을 하나의 API로 묶음. 클라이언트(앱/컨트롤러)는 내부 구조를 몰라도 되고, 레이어 간 의존이 줄어 modifiability가 향상됨. *(실제 프로젝트 보고서의 적용 내용에 맞춰 수정할 것)*
+
+## Proxy / Decorator / Composite
+
+- **Proxy**: 실제 객체 접근을 대리 객체로 제어(지연 로딩, 접근 제어, 원격, 캐싱). 인터페이스 동일, 접근 *통제*가 목적.
+- **Decorator**: 객체에 동적으로 책임을 추가(래핑). 인터페이스 동일, 기능 *확장*이 목적이며 상속의 유연한 대안. 중첩 가능.
+- **Composite**: 부분-전체 계층을 트리로 표현해 개별 객체와 복합 객체를 동일하게 취급(예: 자전거 스테이션 그룹 → 스테이션 → 자전거).
+
+---
+
+## 10. SOLID
+
+- **OCP (Open-Closed)**: 확장에는 열려 있고 수정에는 닫혀 있어야 한다. 달성: 추상화(인터페이스/추상 클래스)에 의존하고 다형성으로 새 기능을 추가(Strategy, Template Method, Decorator, Factory 등).
+- **SRP (Single Responsibility)**: 클래스는 변경 이유가 하나뿐이어야 한다(책임 하나, 응집도 높음).
+- **DIP (Dependency Inversion)**: 상위 모듈이 하위 모듈에 의존하지 말고 *둘 다 추상화에 의존*. 구체 클래스 대신 인터페이스에 의존하고 DI로 주입.
+
+(참고: LSP – 하위 타입은 상위 타입을 대체 가능해야 함, ISP – 클라이언트가 쓰지 않는 메서드에 의존하지 않도록 인터페이스를 분리.)
+
+## 11. Design Principles
+
+- **Favor composition over inheritance**: 상속은 정적이고 강한 결합(캡슐화 위반)을 만든다. 합성+위임은 런타임 교체와 유연성을 제공한다.
+- **Law of Demeter (Least Knowledge)**: 객체는 자신, 자신의 필드, 매개변수, 직접 생성한 객체하고만 대화한다(`a.getB().getC().do()` 지양). 결합도 감소.
+- **Encapsulate what varies**: 변하는 부분을 찾아 변하지 않는 부분과 분리·캡슐화해 변경 영향 범위를 국소화.
+- **Program to interface, not implementation**: 구체 클래스가 아닌 인터페이스(상위 타입)에 맞춰 코딩해 구현 교체를 쉽게 함.
+
+---
+
+## 12. Basic Design Concepts
+
+- **Cohesion(응집도)**: 모듈 내부 요소들이 하나의 목적을 위해 얼마나 밀접한지. *높을수록 좋음*.
+- **Coupling(결합도)**: 모듈 간 의존 정도. *낮을수록 좋음*.
+- **Interface**: 구현을 숨기고 제공하는 서비스(메서드 시그니처·계약)만 노출하는 경계. 구현 교체와 독립 개발을 가능하게 함.
+- **Encapsulation**: 데이터와 동작을 묶고 내부 구현을 은닉하여 공개 인터페이스로만 접근하게 하는 것. 변경 영향 최소화.
+- **Modularity**: 시스템을 독립적이고 교체 가능한 모듈로 나누는 성질. 이해·개발·테스트·유지보수 용이.
+
+## 13. Basic OO Concepts
+
+- **OOP의 핵심**: 데이터와 행위를 객체로 묶고, 객체 간 메시지 협력으로 문제를 해결(캡슐화, 상속, 다형성, 추상화).
+- **상속의 장점**: 코드 재사용, 계층적 분류, 다형성의 기반. **단점**: 부모-자식 강결합(캡슐화 약화), 부모 변경이 자식에 전파, 계층이 깊어지면 복잡, 정적 결정이라 런타임 변경 불가.
+- **Polymorphism**: 같은 메시지(인터페이스)에 대해 객체 타입에 따라 다르게 동작. 런타임(overriding)과 컴파일타임(overloading) 다형성.
+- **Method Overriding**: 하위 클래스가 상위 클래스 메서드를 *같은 시그니처로 재정의*(런타임 동적 바인딩).
+- **Method Overloading**: 같은 이름에 *매개변수 목록이 다른* 메서드 여러 개 정의(컴파일타임 결정).
+- **Inheritance**: 기존 클래스의 속성/메서드를 물려받아 확장하는 관계("is-a").
+
+---
+
+## 14. Quality Definition
+
+- **Availability**: 필요할 때 시스템이 정상 동작하는 정도. 가용성 = MTBF / (MTBF + MTTR). 장애 탐지·복구·예방이 핵심.
+- **Scalability vs Extensibility**:
+  - Scalability: *부하(사용자·데이터·트래픽) 증가*에 성능 저하 없이 대응하는 능력(수평/수직 확장).
+  - Extensibility: *새 기능을 추가*하기 쉬운 정도(수정용이성의 한 형태).
+- **Usability**: 사용자가 효율적·효과적·만족스럽게 목표를 달성할 수 있는 정도(학습 용이성, 오류 방지, 효율성).
+- **Safety vs Security**:
+  - Safety: 시스템이 *인명·환경에 해를 끼치지 않도록* 보장(우발적 위험 방지, 예: 자전거 제동 시스템 오류).
+  - Security: *악의적 공격*으로부터 기밀성·무결성·가용성을 보호(예: 결제정보 유출 방지, 인증/인가).
+
+## 15. Architecture Tactics
+
+**Performance**
+- 요구 제어(우선순위, 요청 제한), 자원 관리(캐시, 동시성, 복제), 자원 중재(스케줄링, 로드밸런서)
+
+**Availability**
+- 탐지(ping/echo, heartbeat, exception), 복구(redundancy, rollback, retry), 예방(트랜잭션, 프로세스 모니터링)
+
+**Modifiability**
+- 모듈 크기 축소(역할 분할), 응집도 증가(semantic coherence), 결합도 감소(인터페이스, intermediary, 추상화, 의존성 제한), 바인딩 시점 지연(설정 파일, 플러그인, 런타임 등록)
+
+**Testability**
+- 입력/출력 제어·관찰(record/playback, 인터페이스와 구현 분리, 상태 노출, 로깅), 시스템 복잡도 제한(구조적 단순화, 비결정성 제거, 의존성 제거)
+
+---
+
+## 16. QAW (Quality Attribute Workshop)
+
+- **QAW**: 이해관계자들이 모여 아키텍처 수립 전에 *품질 속성 시나리오*를 도출·구체화·우선순위화하는 워크숍.
+  절차: 소개 → 비즈니스 목표 발표 → 아키텍처 계획 발표 → 핵심 드라이버 식별 → 시나리오 브레인스토밍 → 통합 → 우선순위 투표 → 시나리오 구체화.
+- **QAS**: 6요소(자극원, 자극, 산출물, 환경, 응답, 응답 측정)로 정형화된 품질 요구.
+- **우선순위 결정**: 각 시나리오를 *비즈니스 중요도(importance)* 와 *구현 난이도(difficulty)* 로 평가(High/Medium/Low)해 2×2 매트릭스에 배치. (High 중요도, High 난이도)인 시나리오가 아키텍처 driver로 최우선 대상이 된다.
+
+## 17. Architecture Evaluation
+
+- **ATAM (Architecture Tradeoff Analysis Method)**: 아키텍처가 품질 속성 목표를 얼마나 잘 만족하는지, 품질 간 트레이드오프와 위험을 이해관계자와 함께 평가하는 방법. 비즈니스 드라이버·아키텍처 발표 → utility tree로 QAS 도출 → 시나리오 분석(아키텍처 접근법별 위험/비위험/민감점/트레이드오프 식별) → 결과 발표의 순서. 산출물: risks, non-risks, sensitivity points, tradeoff points.
+- **Sensitivity point**: 특정 품질 속성의 응답에 *결정적 영향*을 주는 아키텍처 결정/요소의 속성(예: 캐시 크기가 응답시간에 민감).
+- **Tradeoff point**: *둘 이상의 품질 속성에 영향*을 주고 서로 상충하는 아키텍처 결정(sensitivity point 중 상충하는 것). 예: 암호화 강도를 높이면 보안은 좋아지나 성능이 저하됨.
