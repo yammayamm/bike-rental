@@ -210,6 +210,52 @@ flowchart TB
 - 장애 복구: active/passive redundancy, rollback, retry, 재시작
 - 장애 예방: 트랜잭션, 프로세스 모니터링, 예측
 
+**Q. 장애 유형(fault/failure types)은?**
+Availability QAS의 *stimulus*에 쓰는 분류다. "무엇이 어떻게 잘못됐나"에 따라 탐지 tactic이 달라진다.
+
+| 유형 | 뜻 (쉽게) | 우리 시스템 예 | 탐지·대응 |
+|---|---|---|---|
+| **Omission (누락)** | 와야 할 응답·메시지가 오지 않음 | 대여소 Gateway의 Heartbeat가 끊김, 결제 대행사가 응답 없이 끊김(결과 불확실) | Heartbeat 3분 무응답 → '통신 장애'(QA-04). 결과 불명 건은 조회 후 재요청(QA-02) |
+| **Crash (중단)** | 구성요소가 멈춰 그 뒤로 계속 응답 없음(omission이 이어지는 상태) | 처리 서버 1대가 다운 | 로드밸런서 ping 2초×2회 실패 → 제외, 다른 서버가 거래진행기록으로 이어받음(QA-01) |
+| **Timing (시간 오류)** | 응답은 오지만 너무 늦거나(late) 너무 이름(early) | 결제 대행사 응답이 5초 넘게 걸림 | 타임아웃 + Circuit Breaker로 연속 실패 시 30초 요청 중단(QA-02) |
+| **Response (응답 오류)** | 응답은 제때 오지만 값이 틀림 | 잠금장치가 '잠김'이라 보고했지만 실제로 안 잠김, 결제 승인 금액 불일치 | 잠금상태조회로 다시 확인, 일일 대사로 결제 기록 비교 |
+
+- 포함 관계: **Crash ⊂ Omission ⊂ Timing ⊂ Response**라고도 한다. 뒤로 갈수록 범위가 넓고 탐지가 어렵다. Crash는 "아예 대답 없음"이라 ping/heartbeat로 쉽게 잡히지만, Response 오류는 대답은 정상처럼 보여서 값 비교(voting, 대사, 재확인)가 필요하다.
+- 더 넓게는 **Byzantine(임의) 장애**도 있다. 일부러 또는 무작위로 틀린 값을 보내는 경우로, 여러 대의 결과를 다수결(voting)로 비교해야 잡힌다. 우리 설계 범위 밖이다.
+- 면접 답변 예: "QA-01의 stimulus는 처리 서버 1대의 crash, QA-04는 Gateway의 omission이라 각각 ping/echo와 heartbeat를 썼습니다. 결제 대행사의 느린 응답은 timing 장애라서 타임아웃과 Circuit Breaker로 막았습니다."
+
+```mermaid
+flowchart LR
+  C["Crash<br/>멈춤"] --> O["Omission<br/>응답 없음"] --> T["Timing<br/>늦음·이름"] --> R["Response<br/>값이 틀림"]
+  C -.- d1["ping/echo, heartbeat"]
+  T -.- d2["timeout, Circuit Breaker"]
+  R -.- d3["재확인, 대사, voting"]
+```
+
+**Q. Modifiability tactics 예**
+목표는 "변경이 생겼을 때 고쳐야 하는 모듈 수와 비용을 줄이는 것"이다. 4가지 범주로 나눈다.
+
+| 범주 | Tactic | 뜻 (쉽게) | 우리 설계 예 |
+|---|---|---|---|
+| 모듈 크기 축소 | Split module | 큰 모듈을 작게 쪼개 한 번에 고칠 범위를 줄인다 | 대여처리·반납처리·예약처리·현황관리를 따로 둠 |
+| 응집도 증가 | Increase semantic coherence | 같은 이유로 바뀌는 책임끼리 한 모듈에 모은다 | 접근통제를 개인정보 서버 한곳에 모음(QA-03), 데이터 접근은 DAC에만 |
+| 결합도 감소 | Encapsulate | 공개 인터페이스 뒤로 내부 구현을 숨긴다 | DAC가 DB 구조를 숨김: 테이블이 바뀌어도 업무 컴포넌트는 그대로 |
+| | Use an intermediary | 중간에 다리를 두어 직접 의존을 끊는다 | 결제 Gateway: 결제 대행사를 바꿔도 Gateway만 수정. 장비연계 Gateway, 대여소 Gateway도 같은 원리 |
+| | Restrict dependencies | 누가 누구를 부를 수 있는지 제한한다 | Layered: business logic → data access·system access 방향으로만 의존 |
+| | Abstract common services | 여러 곳에서 쓰는 기능을 공통 서비스로 뺀다 | 알림 Gateway를 대여·반납·장애조치가 함께 씀 |
+| 바인딩 시점 지연 | 설정 파일, 런타임 등록, 플러그인, publish-subscribe, 다형성 | 코드를 고치지 않고 배포·실행 시점에 바꾼다 | Circuit Breaker 기준(10회·30초)·Heartbeat 주기를 설정값으로 두면 재배포 없이 조정 가능 *(보고서에 명시하지 않은 부분, 답할 때 "이렇게 할 수 있다"로 말할 것)* |
+
+- **흔한 질문: "결제 대행사를 바꾸면 어디를 고치나요?"** → 결제 Gateway 한 곳만 고친다. 결제처리기는 `I결제대행` 인터페이스만 알고 대행사 API는 모른다(intermediary + encapsulate).
+- **멘토 피드백(service interface layer)과의 연결**: business logic이 «REST»를 직접 노출하던 것을 별도 layer로 뺀 것은 *intermediary + restrict dependencies*다. 앱 통신 방식이 바뀌어도 업무 규칙 컴포넌트는 그대로 둘 수 있다. (수정 그림은 `03_최종보고서/그림수정_service-interface/`, 리포트에는 미반영)
+- **트레이드오프**: intermediary와 layer가 늘면 호출 단계가 늘어 응답 시간(performance)이 조금 나빠진다. 같은 서버 안 호출이라 수 ms 수준이라 대여 응답 예산(약 1.6초, 목표 P95 3초) 안에 들어온다.
+
+```mermaid
+flowchart LR
+  A["결제처리기<br/>(business logic)"] -->|"I결제대행<br/>(대행사 몰라도 됨)"| G["결제 Gateway<br/>(intermediary)"]
+  G -->|"«HTTPS» 대행사 API"| PG1["결제 대행사 A"]
+  G -.->|"교체 시 Gateway만 수정"| PG2["결제 대행사 B"]
+```
+
 **Q. Ping/echo와 heartbeat의 차이**
 - **Ping/Echo**: 모니터가 대상에 요청(ping)을 보내고 대상이 응답(echo)하는 *pull* 방식. 모니터가 탐지 시점을 주도.
 - **Heartbeat**: 대상이 주기적으로 "살아있음" 신호를 모니터에 보내는 *push* 방식. 신호가 끊기면 장애로 판단. 모니터가 요청하지 않으므로 모니터 부하가 적고 대상이 주기를 책임진다.
@@ -471,6 +517,7 @@ flowchart TB
 
 **Modifiability**
 - 모듈 크기 축소(역할 분할), 응집도 증가(semantic coherence), 결합도 감소(인터페이스, intermediary, 추상화, 의존성 제한), 바인딩 시점 지연(설정 파일, 플러그인, 런타임 등록)
+- 우리 설계 예와 트레이드오프는 6장 "Modifiability tactics 예" 참고
 
 **Testability**
 - 입력/출력 제어·관찰(record/playback, 인터페이스와 구현 분리, 상태 노출, 로깅), 시스템 복잡도 제한(구조적 단순화, 비결정성 제거, 의존성 제거)
