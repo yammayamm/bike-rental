@@ -70,6 +70,19 @@ flowchart LR
 - **QAS**: 달성 *정도*를 측정하는 품질 목표. 설계 결정 방식은 열려 있고, 여러 대안 중 tactic을 선택해 만족시킨다(트레이드오프 대상).
 - **Constraint**: 이미 정해진 설계 결정으로, 협상 불가능하며 선택지를 제거한다(예: "Java 사용", "AWS에 배포", "기존 결제 API 사용"). 측정 대상이 아니라 준수 여부만 따진다.
 
+**Q. QA 종류마다 QAS를 쓸 때 무엇에 주의하나?** *(Final 리포트 피드백 PDF 기준)*
+| QA | Source / Stimulus | Design Problem에서 밝힐 것 | 우리 보고서 예 |
+|---|---|---|---|
+| Availability | **Source = 장애가 난 대상**(처리 서버, Gateway), **Stimulus = 장애 유형**(crash, omission 등, 6장 참고) | 왜 장애를 *빠르고 정확하게* 탐지·복구하기 어려운가 | QA-01: 처리 서버 1대 crash, QA-04: 대여소 Gateway·장치 무응답(omission) |
+| Performance | Source = 요청하는 사용자·장비, Stimulus = 요청 도착(초당 몇 건) | **병목(bottleneck)이 어디인가**를 숫자로 | QA-05: 피크 초당 100건이 대여 DB에 몰림(사용률 계산) |
+| Modifiability | **Stimulus = 무엇이 바뀌나**(새 결제 대행사, 새 장비 벤더), **Environment = 언제 반영하나**(개발 시점 / 실행 중) | 변경 시 몇 곳을 고쳐야 하나(파급 효과) | QA-09 신규 장비 연동(상세 설계 범위 밖) |
+
+- Design Problem은 **특정 설계를 미리 가정하지 않고** context의 가정·제약만으로 분석한다. 예: "Gateway가 죽으면…"처럼 아직 정하지 않은 해결책을 전제로 문제를 쓰면 안 된다.
+
+**Q. 이용자 수는 "최대 누적 사용자 수"인가 "동시 접속 사용자 수"인가?**
+- 피드백 PDF: External Entity의 multiplicity는 *사용자 계정* 관점으로 본다. **최대 누적 사용자 수 → 데이터 용량** 산정에, **동시 접속 수 → 처리 성능** 산정에 쓴다. 둘을 섞으면 안 된다.
+- 우리 보고서: 이용자 약 120만 명은 활성(누적에 가까운) 이용자 수로 [회원]·[대여 기록] 데이터 규모의 근거다. 동시성은 사람 수 대신 **피크 대여·반납 초당 100건**이라는 요청률로 표현했고, 이것이 처리 서버 4대·대여 DB 사용률 계산의 근거다.
+
 ---
 
 ## 3. Architectural Driver & Architecture Design
@@ -155,6 +168,48 @@ flowchart LR
 ```
 > 세 뷰는 같은 요소를 공유한다. 예를 들어 Structure view의 "처리 서버"는 Behavior view에서 대여 요청을 받는 참여자이고, Deployment view에서는 4대의 노드로 배치된다. 뷰 사이의 요소 이름이 일치해야 설계가 맞는 것이다.
 
+**Q. Structure view의 일반적인 layer 구조는?** *(피드백 PDF 기준)*
+| Layer | 하는 일 | 대표 요소·패턴 | 우리 설계 |
+|---|---|---|---|
+| UI | 화면 | MVC | 이용자앱, 관리자앱 (시스템 밖) |
+| SI (System Interaction) | 외부 요청을 받아 프로토콜(REST 등)을 처리하고 업무 로직에 넘김 | **Front Controller** | 리포트에는 없음 → 멘토 피드백으로 `«layer» service interface`(이용자 API, 관리자 API) 추가 그림 작성 (`03_최종보고서/그림수정_service-interface/`) |
+| Business logic | 프로토콜과 무관한 업무 규칙 | 업무 컴포넌트 | 대여처리, 반납처리, 예약처리, 결제처리기 |
+| Data access | DB 접근을 감춤 | **DAC** | 대여기록 DAC, 거래진행기록 DAC, 결제정보 DAC |
+| External system access | 외부 시스템 연동을 감춤 | **Gateway** | 결제 Gateway, 알림 Gateway |
+| External device access | 장비 연동을 감춤 | **Gateway** | 장비연계 Gateway, 대여소 Gateway |
+| Sidecar platform access | OS·미들웨어 등 플랫폼 기능을 감춤 | **Wrapper Facade** | (명시하지 않음) |
+
+- 핵심: business logic 컴포넌트가 «REST» 같은 **프로토콜을 직접 노출하지 않는다.** 프로토콜·실패 응답 처리는 SI layer가 맡아, 통신 방식이 바뀌어도 업무 규칙은 그대로 둔다.
+
+**Q. 컴포넌트·인터페이스·연산 이름은 어떻게 짓나?** *(피드백 PDF 기준)*
+| 대상 | 규칙 | 예 |
+|---|---|---|
+| Business logic 컴포넌트 | **동사(하는 일)**로. Controller·Handler·Service 같은 접미사를 붙이지 않는다 | 대여처리, 반납처리 (O) / RentalService (X) |
+| Front Controller | 업무 컴포넌트 이름 + FrontController | 대여FrontController |
+| Gateway | 외부 시스템 이름 + Gateway, 또는 목적 + Gateway | 결제 Gateway, 알림 Gateway |
+| DAC | 데이터 이름 + DAC | 대여기록 DAC |
+| Wrapper | 플랫폼 이름 + Wrapper | (예: OS Wrapper) |
+| 인터페이스 | **제공하는 것**을 이름으로(요청 쪽 관점 X). 쓰는 쪽별로 나눈다(ISP) | IWashAnalyzeRequest → **IWashAnalyze**. 우리: I대여, I반납, I현황조회 |
+| 연산 | **결과가 드러나고 구현은 숨긴** 이름 | `잠금상태조회(rackId): 잠금상태, 확인시각` (O) / `sendTcpPacket()` (X) |
+
+**Q. Multiplicity와 protocol stereotype은 언제 쓰나?**
+- **Component multiplicity**(`{4}` 등): 같은 컴포넌트 인스턴스가 몇 개인가. 성능(부하 분산)·가용성(이중화) 근거다.
+- **Port multiplicity**: 한 포트로 동시에 몇 개 연결을 받나.
+- **Communication path multiplicity**: 연관(association)처럼 양 끝에 `m1:m2`로 적는다. 예: 대여소 Gateway 5만 : 장비연계 서버 2.
+- **Protocol stereotype**(«REST», «TCP»): 같은 프로세스 안 메서드 호출이 *아닐 때만* 붙인다. 같은 서버 안 호출에는 붙이지 않는다.
+- 우리 보고서: Deployment view와 5.3에서 노드마다 `{2}`, `{4}`, `{5만}`처럼 숫자로 표시했다. UML `*`는 쓰지 않고 구체 숫자를 썼다(규모 가정에서 나온 값이라 근거를 보여 주기 좋음).
+
+**Q. 좋은 Behavior view와 Deployment view의 조건은?** *(피드백 PDF 기준)*
+- **Behavior view**
+  - 대표 시나리오 **3개 정도**를 그린다(우리: UC-01 대여, UC-02 반납, UC-04).
+  - 정상 흐름(happy path)만 그리지 말고 **실패 경로**도 그린다. 예: ping/echo 실패 → 장애 판정 → 복구·통보, 캐시 hit와 miss 둘 다.
+  - 우리 보고서: 4장 QA별 Behavior에 처리 서버 장애 이어받기(QA-01), 결제 실패·Circuit Breaker(QA-02), Heartbeat 끊김 → '통신 장애'(QA-04)를 그렸다.
+- **Deployment view**
+  - 노드는 **하드웨어**다. 노드 이름은 역할로 짓는다(대여·반납 처리 서버, 현황 캐시 서버).
+  - 이중화된 인스턴스마다 **역할(Hot/Warm/Cold, Active/Standby)**을 적는다.
+  - **로드밸런서, DB 이중화 방식, 통신 경로 multiplicity**를 보여 준다.
+  - 우리 보고서: 로드밸런서 `{2}`, 처리 서버 `{4}`(모두 Active, N+1), 대여 DB Primary-Standby, 현황 캐시 `{2}`.
+
 ---
 
 ## 5. Architectural Patterns
@@ -205,10 +260,54 @@ flowchart TB
 - 자원 중재: 스케줄링 정책, 로드밸런싱
 - 예: 대여 가능 자전거 목록 캐싱, 읽기 전용 복제 DB
 
+피드백 PDF의 전체 목록(두 갈래):
+| 범주 | Tactic | 우리 설계 예 |
+|---|---|---|
+| **Control resource demand** (일을 줄인다) | Manage sampling rate | 대여소 Gateway가 장치를 30초마다만 감시, 서버엔 1분 Heartbeat (QA-04) |
+| | Limit event response | Circuit Breaker로 결제 요청 30초 중단 (QA-02) |
+| | Prioritize events | 잠금 명령이 감시 통신보다 우선 (QA-04 ↔ 05 conflict) |
+| | Reduce overhead | 결제 키 조회를 반납 응답 뒤로 미룸 |
+| | Bound execution times | 결제 응답 대기 시간 제한(타임아웃) |
+| | Increase resource efficiency | 진행 기록을 작은 레코드로 덮어쓰고 완료 시 삭제 |
+| **Manage resources** (자원을 잘 쓴다) | Increase resources | 처리 서버 4대 |
+| | Introduce concurrency | 처리 서버 4대가 동시에 요청 처리(Active-Active) |
+| | Maintain multiple copies of computations | 같은 처리 서버를 여러 대 둠 |
+| | Maintain multiple copies of data | 현황 캐시 (QA-05) |
+| | Bound queue sizes | (명시 안 함) |
+| | Schedule resources | 로드밸런서 분산 |
+
 **Q. Availability tactics 예**
 - 장애 탐지: ping/echo, heartbeat, exception, 모니터
 - 장애 복구: active/passive redundancy, rollback, retry, 재시작
 - 장애 예방: 트랜잭션, 프로세스 모니터링, 예측
+
+피드백 PDF의 tactic 트리(Detect → Recover → Prevent):
+```mermaid
+flowchart LR
+  F[Fault] --> D["Detect faults<br/>ping/echo, heartbeat, timestamp,<br/>sanity checking, condition monitoring,<br/>voting, exception detection"]
+  D --> R1["Recover: Preparation and Repair<br/>redundant spare(hot/warm/cold),<br/>rollback, retry, ignore faulty behavior,<br/>degradation, reconfiguration"]
+  D --> R2["Recover: Reintroduction<br/>shadow, state resynchronization,<br/>escalating restart, non-stop forwarding"]
+  P["Prevent faults<br/>removal from service, transactions,<br/>predictive model, exception prevention"]
+```
+- 우리 설계 예: 탐지 = ping/echo(QA-01), heartbeat(QA-04) / 복구 = N+1 spare + 진행 기록으로 이어받기(QA-01), retry·조회 후 재요청(QA-02) / 예방 = 트랜잭션(반납 확정 + 결제 대기를 한 번에, QA-02), Circuit Breaker.
+- **주의(피드백 PDF)**: 이중화(redundancy)만으로는 *진단과 통보*가 해결되지 않는다. "서버를 2대 두었다"로 끝내지 말고, 누가 장애를 알아채고(탐지) 누구에게 알리는지(통보)까지 설계해야 한다. 우리: 로드밸런서가 탐지 → 장애조치 컴포넌트가 관리자에게 알림.
+
+**Q. Fault, Error, Failure의 차이와 가용성 공식은?**
+- **Fault(결함)**: 원인. 예: 처리 서버의 메모리 불량, 버그 있는 코드.
+- **Error(오류)**: 결함이 작동해 *내부 상태*가 틀어진 것. 예: 진행 중 거래 상태가 깨짐.
+- **Failure(고장)**: 오류가 밖으로 드러나 *사용자가 서비스를 못 받는* 것. 예: 대여 요청이 실패.
+- 순서: Fault → Error → Failure. Availability tactic은 fault가 failure로 번지기 전에 막는 것이다.
+- **가용성 = MTTF / (MTTF + MTTR)**. MTTF = 고장 없이 버틴 평균 시간, MTTR = 고치는 데 걸린 평균 시간. 가용성을 높이려면 고장을 줄이거나(MTTF↑) **빨리 고친다(MTTR↓)**. 우리 QA-01은 MTTR을 줄이는 쪽이다(재개 약 10초).
+
+**Q. Redundant spare: Hot / Warm / Cold의 차이는?**
+| 종류 | 전환 시간 | 이어받는 상태 | 사양 | 예 |
+|---|---|---|---|---|
+| **Hot spare** | 즉시 | **현재 상태 그대로** | 주 서버와 같음 | 동기 복제 DB Standby, 함께 돌고 있는 처리 서버 |
+| **Warm spare** | 약간 지연 | 마지막 동기화 시점까지 | 같거나 비슷 | 주기적으로 상태를 받아 두는 대기 서버 |
+| **Cold spare** | 오래 걸림 | 상태 복구 없음(처음부터) | 다를 수 있음 | 꺼 둔 예비 서버 |
+
+- 우리 QA-01 CDA #2: 처리 서버 4대가 모두 일하고(Active-Active), 거래 진행 상태를 이중화 DB에 남겨 살아 있는 서버가 **현재 상태로 이어받는다** → Hot에 가깝다.
+- **주의(피드백 PDF)**: CDA 비교 대상은 *둘 다 QA를 만족할 수 있어야* 한다. 상태 복구가 안 되는 Cold spare를 "장점 없는 들러리"로 넣어 비교하면 공정한 비교가 아니다.
 
 **Q. 장애 유형(fault/failure types)은?**
 Availability QAS의 *stimulus*에 쓰는 분류다. "무엇이 어떻게 잘못됐나"에 따라 탐지 tactic이 달라진다.
@@ -231,6 +330,14 @@ flowchart LR
   T -.- d2["timeout, Circuit Breaker"]
   R -.- d3["재확인, 대사, voting"]
 ```
+
+피드백 PDF의 장애 유형 ↔ 탐지 tactic 대응:
+| 장애 유형 | 탐지 tactic | 우리 설계 |
+|---|---|---|
+| Crash | Liveness 확인: **Ping/echo, Heartbeat** | QA-01 ping/echo, QA-04 heartbeat |
+| Omission | **Timeout, Sequence number**(번호가 빠지면 누락) | 결제 응답 타임아웃, 결과 불명 건 조회 |
+| Incorrect timing | **Timestamp, Sequence number** | 잠금상태조회의 `확인시각` |
+| Incorrect response | **Condition monitoring, System/Application exception detection, Sanity checking**(값이 말이 되나), **Voting** | 일일 대사, 잠금 상태 재확인 |
 
 **Q. Modifiability tactics 예**
 목표는 "변경이 생겼을 때 고쳐야 하는 모듈 수와 비용을 줄이는 것"이다. 4가지 범주로 나눈다.
@@ -255,6 +362,16 @@ flowchart LR
   G -->|"«HTTPS» 대행사 API"| PG1["결제 대행사 A"]
   G -.->|"교체 시 Gateway만 수정"| PG2["결제 대행사 B"]
 ```
+
+**Q. Modifiability를 높이는 3가지 원칙은?** *(피드백 PDF 기준)*
+1. **변경을 한곳에 가둔다(Localize change)**: 하나를 바꾸려고 여러 곳을 고쳐야 하는 *shotgun surgery*를 막는다. 수단: Gateway, DAC, Wrapper, MVC. 우리: 결제 대행사 변경 → 결제 Gateway만.
+2. **책임을 나눈다(SRP, OCP)**: 바뀌는 이유가 하나인 컴포넌트를 만들고, 새 기능은 기존 코드 수정 없이 추가한다.
+3. **파급 효과를 줄인다(Ripple effect)**: DIP·Encapsulate(인터페이스에 의존), ISP(쓰는 쪽별로 인터페이스 분리), **Fan-in 줄이기**(많은 곳이 의존하는 컴포넌트는 바뀌면 영향이 크다).
+
+- **Maintainability = Analyzability + Modifiability + Testability + Deployability** (ISO 25010의 하위 특성). Modifiability는 그중 하나다.
+- **Dev-time vs Run-time modifiability**
+  - 개발 시점 변경(코드를 고쳐 다시 배포): Abstract common services, Gateway 등으로 고칠 곳을 줄인다.
+  - 실행 중 변경(멈추지 않고 바꿈): **Plug-in**, 설정값, 런타임 등록. 예: 새 장비 벤더 어댑터를 플러그인으로 끼우기(QA-09 아이디어, 상세 설계 범위 밖).
 
 **Q. Ping/echo와 heartbeat의 차이**
 - **Ping/Echo**: 모니터가 대상에 요청(ping)을 보내고 대상이 응답(echo)하는 *pull* 방식. 모니터가 탐지 시점을 주도.
@@ -364,6 +481,15 @@ flowchart LR
   end
 ```
 > Mediator가 없으면 잠금장치·결제·대여 기록이 서로를 직접 호출해 거미줄이 된다.
+
+**Q. 품질 속성별로 어떤 패턴을 떠올리나?** *(피드백 PDF의 Pattern ↔ QA 표)*
+| QA | 패턴 | 우리 설계에서 |
+|---|---|---|
+| Response time | Master-Slave | 대여 응답 예산을 나눠 계산(앱 0.3 + 처리 0.1 + 잠금 1.2초) |
+| Throughput | Pipe-and-Filter | (사용 안 함) |
+| Scalability | MSA, Broker | 쓰지 않음: 대여·반납을 한 DB 트랜잭션으로 묶기 위해 |
+| Availability | DBMS Master-Slave, Service Broker | 대여 DB Primary-Standby 이중화, 처리 서버 N+1 |
+| Maintainability | Layer, Gateway, DAC, Wrapper, Micro-kernel, Shared repository, Broker, Pub/Sub, MVC | Layer + Gateway + DAC (5장 Structure) |
 
 ### Observer in MVC
 Model이 Subject, View가 Observer. Model 변경 시 등록된 View들에 통지해 View가 모델을 읽어 스스로 갱신한다. Model이 View를 몰라도 되므로 결합도가 낮고 다중 View가 가능하다.
@@ -475,6 +601,16 @@ flowchart TB
 - **Encapsulate what varies**: 변하는 부분을 찾아 변하지 않는 부분과 분리·캡슐화해 변경 영향 범위를 국소화.
 - **Program to interface, not implementation**: 구체 클래스가 아닌 인터페이스(상위 타입)에 맞춰 코딩해 구현 교체를 쉽게 함.
 
+**Q. 컴포넌트를 잘 나눴는지 무엇으로 판단하나?** *(피드백 PDF의 컴포넌트 원칙)*
+| 관점 | 피할 것 | 원칙 |
+|---|---|---|
+| **크기** | 기능이 여러 컴포넌트에 흩어짐(scattered functionality) → 한 변경에 여러 곳 수정(shotgun surgery) | 관련 기능을 한 컴포넌트로 |
+| **응집도** | 한 컴포넌트가 서로 다른 이유로 자주 바뀜(divergent change) | SRP. 패키지 원칙: **REP**(재사용 단위 = 배포 단위), **CCP**(같이 바뀌는 것은 같이 묶기), **CRP**(같이 쓰지 않는 것은 묶지 않기) |
+| **결합도** | **순환 의존**, 너무 많은 곳을 부름(**high fan-out**), 너무 많은 곳이 나를 부름(**high fan-in**) | Fan-out은 컴포넌트를 나누거나 합치거나 **Façade**로 줄인다 |
+| **클라이언트 독립** | 인터페이스가 특정 클라이언트(앱 화면 등)에 맞춰짐 | **Client-Independent Interface Principle**: 어떤 클라이언트가 써도 되는 인터페이스로 |
+
+- 우리 설계 예: 데이터 접근을 DAC로 모아 shotgun surgery를 막았고(대여기록 테이블이 바뀌면 대여기록 DAC만), 앱별 화면 요구는 service interface layer(이용자 API, 관리자 API)에서 맞추고 업무 컴포넌트 인터페이스(I대여, I반납)는 클라이언트와 무관하게 두었다.
+
 ---
 
 ## 12. Basic Design Concepts
@@ -498,7 +634,7 @@ flowchart TB
 
 ## 14. Quality Definition
 
-- **Availability**: 필요할 때 시스템이 정상 동작하는 정도. 가용성 = MTBF / (MTBF + MTTR). 장애 탐지·복구·예방이 핵심.
+- **Availability**: 필요할 때 시스템이 정상 동작하는 정도. 가용성 = MTTF / (MTTF + MTTR) (피드백 PDF 표기. MTBF = MTTF + MTTR이라 MTBF로 쓰면 분모가 달라진다). 장애 탐지·복구·예방이 핵심. 6장 "Fault, Error, Failure" 참고.
 - **Scalability vs Extensibility**:
   - Scalability: *부하(사용자·데이터·트래픽) 증가*에 성능 저하 없이 대응하는 능력(수평/수직 확장).
   - Extensibility: *새 기능을 추가*하기 쉬운 정도(수정용이성의 한 형태).
@@ -559,3 +695,40 @@ flowchart LR
     TP -->|"↓ 나빠짐"| Perf[성능]
   end
 ```
+
+---
+
+## 18. 설계 비교·결정 규칙과 흔한 실수 (Final 리포트 피드백 PDF)
+
+> 출처: `00_안내자료/AA Final-Report-Feedback updated.pdf`. 면접에서 "왜 이렇게 비교했나요?"라는 질문에 대비한다.
+
+**Q. Design Approach(CDA)를 비교할 때 지켜야 할 것은?**
+- 비교하는 CDA는 **둘 다 QA를 만족할 수 있어야** 한다. 일부러 약한 안(장점 없는 Cold spare 등)을 들러리로 세우면 안 된다. → 우리: 12/13에 모든 CDA #1이 Design Goal을 만족하도록 보강했다(QA-02 CDA #1에 Circuit Breaker, QA-03 점검 주기 30초 등).
+- **같은 관점(view)끼리** 비교한다. 유지보수성을 위한 Structure 안과 성능·가용성을 위한 배치(Infrastructure) 안을 맞대면 안 된다.
+- **포함 관계인 것끼리 비교하지 않는다.** 예: Gateway vs Adapter(Adapter는 Gateway 안에서 쓰는 것), 구조 패턴 vs 생성 패턴.
+- 장단점은 **차이만** 쓴다(둘 다 가진 장점은 쓰지 않음). → 우리 멘토 피드백과 같다.
+- **비교를 위한 비교**(두 안을 섞은 hybrid를 억지로 만들기), **둘 다 선택하기**는 피한다.
+
+**Q. Decision(선택 근거)은 어떻게 써야 하나?**
+- 분석이 **완전하고(complete), 타당하고(valid), 구체적이어야(concrete)** 한다. 영향은 **숫자로** 보여 준다. 우리 예:
+  - QA-02: CDA #1은 결제 대행 30분 장애 시 반납마다 5초 대기, 불확실 건 약 9만 건.
+  - QA-04: 서버가 직접 ping하면 초당 6,700건 vs Gateway + Heartbeat 초당 약 830건.
+  - QA-05: 만료 10초 Cache-aside는 대여 DB 약 92% vs 저장 시 갱신 약 42%.
+- **선택한 안의 단점에도 대책**을 설계한다(발생 확률을 낮추거나 피해를 줄임). 우리: QA-05 캐시 증감 누락 → 1분 재계산 + 대여 가능 여부는 항상 DB에서 확인.
+- 앞에서 내린 결정을 뒤에서 **뒤집지 않는다**(4장 선택과 5장 통합이 일관돼야 함).
+
+**Q. 후속 질문이 오기 쉬운 설계 요소는?**
+- **MSA**: 왜 나눴나/안 나눴나 → 우리는 안 나눔(대여·반납을 한 DB 트랜잭션으로, 결제·개인정보·장비 연계만 별도 노드).
+- **Replication**: 동기/비동기, 누가 언제 전환하나 → 대여 DB Primary-Standby, 자동 전환(4.1 위험 표).
+- **Cache**: 무엇을 key/value로, hit ratio, 크기, 위치, **일관성** → 대여소별 현황, 저장 시 증감 + 1분 재계산.
+
+**Q. 헷갈리기 쉬운 용어는?**
+| 헷갈리는 쌍 | 정확한 뜻 |
+|---|---|
+| Extensibility vs Scalability | 기능 추가가 쉬움 vs 부하 증가를 감당함 |
+| Ping/Echo vs Heartbeat | 모니터가 묻는다(pull) vs 대상이 알린다(push) |
+| Redundancy vs Maintain multiple copies of data | 가용성 tactic(예비를 둠) vs 성능 tactic(가까이 복사해 빨리 읽음). 가용성 설명에는 *Redundancy*를 쓴다 |
+| Voting vs Quorum | 여러 결과를 다수결로 비교해 **틀린 값 탐지**(incorrect response) vs 분산 시스템에서 **과반 동의로 읽기·쓰기·리더 결정** |
+| Rollback | 장애 전의 정상 상태(체크포인트)로 되돌림. 단순 "취소"가 아니다 |
+
+**참고: 채점 비중(피드백 PDF)**: Final 420점 중 3장 15%, **4장 40%**, 5장 35%(Structure 15, Behavior 10, Deployment 10), 추적성 10%. → 면접도 4장 QA별 설계 질문이 가장 많을 것이다.
